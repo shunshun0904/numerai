@@ -6,3 +6,4 @@ lightgbm==4.5.0
 scipy==1.16.0
 scikit-learn==1.6.1
 numerai-tools==0.7.2
+threadpoolctl>=3.5

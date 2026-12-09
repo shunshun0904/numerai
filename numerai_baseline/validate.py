@@ -20,6 +20,7 @@ import pandas as pd
 import pyarrow.parquet as pq
 from numerai_tools.scoring import neutral_contribution, neutral_correlation, numerai_corr
 from numerai_tools.signals import neutral_churn, neutral_churn_penalty
+from threadpoolctl import threadpool_limits
 
 from . import config, data, model
 
@@ -99,6 +100,9 @@ def main() -> None:
 
     neutralizers = Neutralizers()
     rows, previous = {}, None
+    # The per-date regressions are small; multi-threaded BLAS only adds overhead
+    # and stalls badly when other jobs share the machine.
+    blas_limit = threadpool_limits(limits=1)
     for date, day in frame.groupby(config.DATE_COL):
         day = day.set_index(config.ID_COL)
         neut = neutralizers.load(date)
@@ -121,6 +125,9 @@ def main() -> None:
             scores["churn"] = neutral_churn(previous[0], day["prediction"], previous[1], neut)
         previous = (day["prediction"], neut)
         rows[date] = scores
+        if len(rows) % 50 == 0:
+            print(f"  scored {len(rows)} dates", flush=True)
+    blas_limit.restore_original_limits()
     per_date = pd.DataFrame.from_dict(rows, orient="index").rename_axis(config.DATE_COL)
 
     score_cols = [c for c in ["corr", "ncorr", "bench_contrib", "bench_corr", "bench_ncorr"] if c in per_date]
