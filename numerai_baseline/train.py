@@ -41,10 +41,6 @@ class Int8Rows(lgb.Sequence):
         return len(self.matrix)
 
 
-def model_name(prefix: str, feature_set: str, target: str) -> str:
-    return f"{prefix}_{feature_set}_{target.removeprefix('target_')}"
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--targets", nargs="+", default=[config.TARGET])
@@ -52,8 +48,8 @@ def main() -> None:
     parser.add_argument("--prefix", help='model name prefix (default "train" or "live")')
     parser.add_argument("--include-validation", action="store_true",
                         help="also train on validation.parquet; such a model cannot be validated on it")
-    parser.add_argument("--date-stride", type=int, default=1,
-                        help="use every n-th weekly date to train faster (default: all dates)")
+    parser.add_argument("--date-stride", type=int, default=config.DATE_STRIDE,
+                        help="use every n-th weekly date; 1 = all dates (needs far more memory)")
     parser.add_argument("--num-boost-round", type=int, default=config.NUM_BOOST_ROUND)
     parser.add_argument("--max-depth", type=int, default=config.LGBM_PARAMS["max_depth"])
     parser.add_argument("--num-leaves", type=int, default=config.LGBM_PARAMS["num_leaves"])
@@ -78,7 +74,7 @@ def main() -> None:
         target: np.concatenate([m[target].to_numpy(dtype=np.float32) for m in metas])
         for target in args.targets
     }
-    del metas
+    del metas, meta, matrix  # the loop variables would keep the last matrix alive
 
     # The binned dataset is built once and reused for every target.
     train_set = lgb.Dataset(
@@ -97,7 +93,7 @@ def main() -> None:
         start = time.time()
         booster = lgb.train(params, train_set, num_boost_round=args.num_boost_round)
         minutes = (time.time() - start) / 60
-        name = model_name(prefix, args.feature_set, target)
+        name = config.model_name(prefix, args.feature_set, target)
         booster_path, meta_path = config.model_paths(name)
         booster.save_model(str(booster_path))
         with open(meta_path, "w") as f:
