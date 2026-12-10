@@ -1,0 +1,15 @@
+{
+ "name": "live_all_fr_jupiter_60_bag_liq",
+ "members": [
+  "live_all_fr_jupiter_60",
+  "live_all_fr_jupiter_60_o1"
+ ],
+ "weights": [
+  1.0,
+  1.0
+ ],
+ "tilts": {
+  "resid_impact_cost_factor": 0.1,
+  "resid_adv_20d_factor": -0.1
+ }
+}

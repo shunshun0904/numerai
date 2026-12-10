@@ -23,9 +23,10 @@ DATE_COL = "date"
 
 BENCHMARK_MODEL = "lgbm_jupiter_60"
 
-# Default models: rank averages of two models trained on alternate weeks (see README).
-LIVE_MODEL = "live_all_jupiter_60_bag"         # trained on train + validation, submitted
-VALIDATION_MODEL = "train_all_jupiter_60_bag"  # trained on train only, scored on validation
+# Default models: rank averages of two models trained on alternate weeks, with a small
+# tilt towards two liquidity residual features (see README).
+LIVE_MODEL = "live_all_fr_jupiter_60_bag_liq"         # trained on train + validation, submitted
+VALIDATION_MODEL = "train_all_fr_jupiter_60_bag_liq"  # trained on train only, scored on validation
 
 # Parameters of the official example model (numerai/example-scripts, example_model.ipynb).
 LGBM_PARAMS = {
