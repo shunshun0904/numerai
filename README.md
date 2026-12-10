@@ -11,7 +11,7 @@ Numerai（Classic）トーナメント向けのベースライン。v6.0 "Unity"
 | `numerai_baseline/train.py` | 学習してモデルを `models/` に保存 |
 | `numerai_baseline/model.py` | モデル（単体またはアンサンブル）の読み込みと予測 |
 | `numerai_baseline/ensemble.py` | 複数モデルの順位平均アンサンブルを定義 |
-| `numerai_baseline/validate.py` | 検証データで CORR / NCORR / ベンチマーク貢献度 / チャーンを計算 |
+| `numerai_baseline/validate.py` | 検証データで CORR / NCORR / ベンチマーク貢献度 / BMC / チャーンを計算 |
 | `numerai_baseline/diagnostics.py` | 検証データの予測を Numerai の公式 Diagnostics に送り、公式の採点結果を取得 |
 | `numerai_baseline/submit.py` | live データを予測し、CSV 出力と（任意で）アップロード |
 | `.github/workflows/submit.yml` | 毎ラウンドの自動提出 |
