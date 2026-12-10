@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "numerai": {
+      "type": "http",
+      "url": "https://api-tournament.numer.ai/mcp",
+      "headers": {
+        "Authorization": "${NUMERAI_MCP_AUTH:-Token proxy-injected}"
+      }
+    }
+  }
+}

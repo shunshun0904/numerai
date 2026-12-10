@@ -78,6 +78,15 @@ python -m numerai_baseline.submit --upload
 
 スケジュール実行はデフォルトブランチ上のワークフローだけが対象。GitHub のスケジュールは遅延することがあり、平日ラウンドの提出窓は最短 1 時間なので、取りこぼしたラウンドは Actions 画面の "Run workflow" から手動実行できる（締切後の提出は次ラウンド分としてキューに入る）。
 
+## Numerai MCP
+
+`.mcp.json` に Numerai 公式の MCP サーバー（`https://api-tournament.numer.ai/mcp`）を登録してある。Claude Code をこのリポジトリで起動すると、初回にサーバーの承認を求められる。ラウンド情報・リーダーボード・モデル成績の取得、提出ファイルの診断、GraphQL クエリなどのツールが使える。
+
+- 手元の PC: `export NUMERAI_MCP_AUTH="Token PUBLIC_ID\$SECRET_KEY"` を設定してから Claude Code を起動する（`$` はエスケープが必要）。
+- クラウドセッション: 環境に保存した API キーがプロキシで付与されるので、環境変数は不要。
+
+キーをファイルに書かないこと。MCP に使うキーの権限は必要なものに絞る（ステーキングや削除の権限を付けない）。
+
 ## モデル
 
 - 特徴量: 数値の全 1,017 列（`all` セット 1,040 列のうち int8 のもの。float の 22 列と文字列の `feature_country` は使っていない）
