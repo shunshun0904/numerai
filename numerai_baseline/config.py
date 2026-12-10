@@ -15,9 +15,6 @@ TARGET = "target_jupiter_60"
 TARGET_HORIZON_BDAYS = 60
 
 FEATURE_SET = "medium"
-# feature_country is a text column; the model uses numeric features only.
-NON_NUMERIC_FEATURES = {"feature_country"}
-
 ID_COL = "numerai_ticker"
 DATE_COL = "date"
 

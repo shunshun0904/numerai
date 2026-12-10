@@ -21,20 +21,22 @@ from . import config, data, model
 
 
 def build_submission(model_name: str) -> pd.DataFrame:
-    booster, meta = model.load(model_name)
-    features = meta["features"]
+    members = model.load(model_name)
+    features = model.feature_union(members)
 
     data.download(data.LIVE_FILES, force=True)  # live data changes every round
     live = pd.read_parquet(
         config.data_path("live.parquet"), columns=[config.ID_COL, config.DATE_COL] + features
     )
     assert live[config.ID_COL].is_unique, "duplicate tickers in live data"
-    print(f"live data: {len(live):,} stocks, date {sorted(live[config.DATE_COL].unique())}")
+    print(f"live data: {len(live):,} stocks, date {sorted(live[config.DATE_COL].unique())}, "
+          f"model {model_name} ({len(members)} member(s))")
 
-    raw = model.predict(booster, live[features].to_numpy(dtype=np.float32))
+    matrix = live[features].to_numpy(dtype=np.int8)
+    combined = model.predict(members, matrix, features, live[config.DATE_COL])
     submission = pd.DataFrame({
         config.ID_COL: live[config.ID_COL].to_numpy(),
-        "prediction": pd.Series(raw).rank(pct=True).to_numpy(),
+        "prediction": pd.Series(combined).rank(pct=True).to_numpy(),
     })
     assert submission["prediction"].between(0, 1).all() and submission["prediction"].notna().all()
     assert submission["prediction"].std() > 0, "constant predictions"

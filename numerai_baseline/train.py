@@ -1,8 +1,12 @@
-"""Train a LightGBM model on the v6 training data.
+"""Train LightGBM models on the v6 training data, one per target.
 
 Examples:
     python -m numerai_baseline.train                       # train.parquet only -> for validation
     python -m numerai_baseline.train --include-validation  # train + validation -> for live rounds
+    python -m numerai_baseline.train --targets target_jupiter_60 target_irina_60
+
+Models are saved as models/<prefix>_<feature set>_<target>, where the prefix is
+"train" or "live" depending on --include-validation.
 """
 
 import argparse
@@ -37,64 +41,80 @@ class Int8Rows(lgb.Sequence):
         return len(self.matrix)
 
 
+def model_name(prefix: str, feature_set: str, target: str) -> str:
+    return f"{prefix}_{feature_set}_{target.removeprefix('target_')}"
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--name", help="model name (default depends on --include-validation)")
+    parser.add_argument("--targets", nargs="+", default=[config.TARGET])
+    parser.add_argument("--feature-set", default=config.FEATURE_SET, choices=["small", "medium", "all"])
+    parser.add_argument("--prefix", help='model name prefix (default "train" or "live")')
     parser.add_argument("--include-validation", action="store_true",
                         help="also train on validation.parquet; such a model cannot be validated on it")
     parser.add_argument("--date-stride", type=int, default=1,
                         help="use every n-th weekly date to train faster (default: all dates)")
     parser.add_argument("--num-boost-round", type=int, default=config.NUM_BOOST_ROUND)
+    parser.add_argument("--max-depth", type=int, default=config.LGBM_PARAMS["max_depth"])
+    parser.add_argument("--num-leaves", type=int, default=config.LGBM_PARAMS["num_leaves"])
     parser.add_argument("--num-threads", type=int, default=0, help="0 = all cores")
     args = parser.parse_args()
 
-    name = args.name or ("lgbm_medium_live" if args.include_validation else "lgbm_medium_train")
+    prefix = args.prefix or ("live" if args.include_validation else "train")
     files = ["train.parquet"] + (["validation.parquet"] if args.include_validation else [])
     data.download(["features.json"] + files)
-    features = data.load_feature_names()
+    features = data.load_feature_names(args.feature_set)
 
     metas, matrices = [], []
     for filename in files:
-        meta, matrix = data.load_matrix(filename, features, config.TARGET, date_stride=args.date_stride)
+        meta, matrix = data.load_matrix(filename, features, args.targets, date_stride=args.date_stride)
         print(f"{filename}: {len(meta):,} rows, {meta[config.DATE_COL].nunique()} dates "
-              f"({meta[config.DATE_COL].min()} to {meta[config.DATE_COL].max()})")
+              f"({meta[config.DATE_COL].min()} to {meta[config.DATE_COL].max()}), {len(features)} features",
+              flush=True)
         metas.append(meta)
         matrices.append(matrix)
-
-    label = np.concatenate([m[config.TARGET].to_numpy(dtype=np.float32) for m in metas])
     last_date = max(m[config.DATE_COL].max() for m in metas)
-    n_rows = len(label)
+    labels = {
+        target: np.concatenate([m[target].to_numpy(dtype=np.float32) for m in metas])
+        for target in args.targets
+    }
+    del metas
 
+    # The binned dataset is built once and reused for every target.
     train_set = lgb.Dataset(
-        [Int8Rows(m) for m in matrices], label=label, feature_name=features, free_raw_data=True
+        [Int8Rows(m) for m in matrices], label=labels[args.targets[0]],
+        feature_name=features, free_raw_data=True,
     )
-    params = dict(config.LGBM_PARAMS, num_threads=args.num_threads, seed=0)
-    start = time.time()
-    booster = lgb.train(
-        params, train_set, num_boost_round=args.num_boost_round,
-        callbacks=[lgb.log_evaluation(0)],
-    )
-    minutes = (time.time() - start) / 60
-    print(f"trained {booster.num_trees()} trees on {n_rows:,} rows in {minutes:.1f} min")
+    lgbm_params = dict(config.LGBM_PARAMS, max_depth=args.max_depth, num_leaves=args.num_leaves)
+    params = dict(lgbm_params, num_threads=args.num_threads, seed=0)
+    train_set.construct()
+    n_rows = train_set.num_data()
+    del matrices
 
     config.MODEL_DIR.mkdir(exist_ok=True)
-    booster_path, meta_path = config.model_paths(name)
-    booster.save_model(str(booster_path))
-    with open(meta_path, "w") as f:
-        json.dump({
-            "name": name,
-            "data_version": config.DATA_VERSION,
-            "target": config.TARGET,
-            "feature_set": config.FEATURE_SET,
-            "features": features,
-            "trained_on": files,
-            "date_stride": args.date_stride,
-            "last_train_date": last_date,
-            "n_rows": n_rows,
-            "lgbm_params": config.LGBM_PARAMS,
-            "num_boost_round": args.num_boost_round,
-        }, f, indent=1)
-    print(f"saved {booster_path} and {meta_path}")
+    for target in args.targets:
+        train_set.set_label(labels[target])
+        start = time.time()
+        booster = lgb.train(params, train_set, num_boost_round=args.num_boost_round)
+        minutes = (time.time() - start) / 60
+        name = model_name(prefix, args.feature_set, target)
+        booster_path, meta_path = config.model_paths(name)
+        booster.save_model(str(booster_path))
+        with open(meta_path, "w") as f:
+            json.dump({
+                "name": name,
+                "data_version": config.DATA_VERSION,
+                "target": target,
+                "feature_set": args.feature_set,
+                "features": features,
+                "trained_on": files,
+                "date_stride": args.date_stride,
+                "last_train_date": last_date,
+                "n_rows": n_rows,
+                "lgbm_params": lgbm_params,
+                "num_boost_round": args.num_boost_round,
+            }, f, indent=1)
+        print(f"{name}: {booster.num_trees()} trees on {n_rows:,} rows in {minutes:.1f} min", flush=True)
 
 
 if __name__ == "__main__":

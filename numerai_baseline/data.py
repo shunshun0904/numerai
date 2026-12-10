@@ -42,35 +42,40 @@ def download(filenames: list[str], force: bool = False, retries: int = 5) -> Non
 
 
 def load_feature_names(feature_set: str = config.FEATURE_SET) -> list[str]:
-    """Numeric feature names of a feature set, in the order given by features.json."""
+    """Binned (int8) feature names of a feature set, in the order given by features.json.
+
+    The text column feature_country and the 22 float features restored from Signals
+    (which can be missing) are left out; the pipeline keeps features as an int8 matrix.
+    """
     with open(config.data_path("features.json")) as f:
         metadata = json.load(f)
+    schema = pq.ParquetFile(config.data_path("train.parquet")).schema_arrow
     return [
         name
         for name in metadata["feature_sets"][feature_set]
-        if name not in config.NON_NUMERIC_FEATURES
+        if str(schema.field(name).type) == "int8"
     ]
 
 
 def load_matrix(
     filename: str,
     features: list[str],
-    target: str,
+    targets: list[str],
     data_type: str | None = None,
     min_date: str | None = None,
     date_stride: int = 1,
 ) -> tuple[pd.DataFrame, np.ndarray]:
-    """Load rows with a matured target as (meta frame, int8 feature matrix).
+    """Load rows whose targets have all matured as (meta frame, int8 feature matrix).
 
     Reads the parquet file one row group at a time into a preallocated int8 array,
     so peak memory stays close to the size of the final matrix.
 
-    meta has the columns numerai_ticker, date and the target, aligned with the matrix.
+    meta has the columns numerai_ticker, date and the targets, aligned with the matrix.
     `min_date` keeps only dates strictly after it; `date_stride` keeps every n-th date.
     """
     path = config.data_path(filename)
-    meta = pd.read_parquet(path, columns=[config.ID_COL, config.DATE_COL, "data_type", target])
-    keep = meta[target].notna().to_numpy()
+    meta = pd.read_parquet(path, columns=[config.ID_COL, config.DATE_COL, "data_type"] + targets)
+    keep = meta[targets].notna().all(axis=1).to_numpy()
     if data_type is not None:
         keep &= (meta["data_type"] == data_type).to_numpy()
     if min_date is not None:
@@ -93,5 +98,5 @@ def load_matrix(
         out_start += len(block)
     assert row_start == len(meta) and out_start == len(matrix)
 
-    meta = meta.loc[keep, [config.ID_COL, config.DATE_COL, target]].reset_index(drop=True)
+    meta = meta.loc[keep, [config.ID_COL, config.DATE_COL] + targets].reset_index(drop=True)
     return meta, matrix
