@@ -150,7 +150,7 @@ def summarize(scores: dict[str, pd.DataFrame]) -> pd.DataFrame:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--names", nargs="+", default=[config.model_name("train")])
+    parser.add_argument("--names", nargs="+", default=[config.VALIDATION_MODEL])
     parser.add_argument("--output", default="validation", help="file name stem in outputs/")
     args = parser.parse_args()
 

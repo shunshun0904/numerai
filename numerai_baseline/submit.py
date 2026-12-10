@@ -55,7 +55,7 @@ def wait_until_open(napi: NumerAPI, wait_minutes: float) -> bool:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--name", default=config.model_name("live"), help="trained model in models/")
+    parser.add_argument("--name", default=config.LIVE_MODEL, help="trained model in models/")
     parser.add_argument("--upload", action="store_true")
     parser.add_argument("--numerai-model", default=os.environ.get("NUMERAI_MODEL_NAME"),
                         help="name of the model slot on numer.ai")

@@ -23,6 +23,10 @@ DATE_COL = "date"
 
 BENCHMARK_MODEL = "lgbm_jupiter_60"
 
+# Default models: rank averages of two models trained on alternate weeks (see README).
+LIVE_MODEL = "live_all_jupiter_60_bag"         # trained on train + validation, submitted
+VALIDATION_MODEL = "train_all_jupiter_60_bag"  # trained on train only, scored on validation
+
 # Parameters of the official example model (numerai/example-scripts, example_model.ipynb).
 LGBM_PARAMS = {
     "objective": "regression",
@@ -32,7 +36,7 @@ LGBM_PARAMS = {
     "colsample_bytree": 0.1,
     "verbosity": -1,
 }
-NUM_BOOST_ROUND = 2000
+NUM_BOOST_ROUND = 3000
 
 
 def data_path(filename: str) -> Path:
