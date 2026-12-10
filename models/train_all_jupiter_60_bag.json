@@ -1,0 +1,11 @@
+{
+ "name": "train_all_jupiter_60_bag",
+ "members": [
+  "train_all_jupiter_60",
+  "train_all_jupiter_60_o1"
+ ],
+ "weights": [
+  1.0,
+  1.0
+ ]
+}

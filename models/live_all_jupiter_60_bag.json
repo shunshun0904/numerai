@@ -1,0 +1,11 @@
+{
+ "name": "live_all_jupiter_60_bag",
+ "members": [
+  "live_all_jupiter_60",
+  "live_all_jupiter_60_o1"
+ ],
+ "weights": [
+  1.0,
+  1.0
+ ]
+}

@@ -1027,6 +1027,7 @@
   "validation.parquet"
  ],
  "date_stride": 2,
+ "date_offset": 0,
  "last_train_date": "2026-09-04",
  "n_rows": 3507976,
  "lgbm_params": {
@@ -1037,5 +1038,5 @@
   "colsample_bytree": 0.1,
   "verbosity": -1
  },
- "num_boost_round": 2000
+ "num_boost_round": 3000
 }
