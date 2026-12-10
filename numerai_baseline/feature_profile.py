@@ -13,7 +13,8 @@ which serve as anchors):
     country      how much of the feature's variance lies between countries
     dynamics     correlation with the same stock's value 1 to 52 weeks earlier, and
                  how often the bin changes from one week to the next, date by date
-                 (reporting seasons show up as bursts of changes)
+                 (reporting seasons show up as bursts of changes; the float features
+                 are cut into five bins for this)
     anchors      correlation with each named float feature
     neutralizers share of the feature's variance the 300 neutralizer columns explain
     past returns correlation with past returns rebuilt from the (binned) targets of
@@ -75,7 +76,15 @@ class Day:
     countries: np.ndarray
     binned: np.ndarray   # int8 (stocks, binned features)
     floats: np.ndarray   # float32 (stocks, float features), NaN = missing
+    float_bins: np.ndarray  # int8 (stocks, float features), the floats cut into five bins
     targets: np.ndarray  # float32 (stocks, targets), NaN = not matured
+
+
+def quintiles(floats: np.ndarray) -> np.ndarray:
+    """Each column cut into five equally filled bins, missing values in the middle one."""
+    ranks = pd.DataFrame(floats).rank(method="first")
+    bins = np.floor((ranks - 1) * 5 / ranks.count()).to_numpy()
+    return np.where(np.isnan(bins), 2, bins).astype(np.int8)
 
 
 def iter_days(filename: str, binned: list[str], floats: list[str], targets: list[str]):
@@ -100,10 +109,11 @@ def iter_days(filename: str, binned: list[str], floats: list[str], targets: list
         starts = np.concatenate([[0], np.flatnonzero(dates[1:] != dates[:-1]) + 1, [len(dates)]])
         for start, stop in zip(starts[:-2], starts[1:-1]):
             yield Day(dates[start], pd.Index(block["tickers"][start:stop]), block["countries"][start:stop],
-                      block["binned"][start:stop], block["floats"][start:stop], block["targets"][start:stop])
+                      block["binned"][start:stop], block["floats"][start:stop],
+                      quintiles(block["floats"][start:stop]), block["targets"][start:stop])
         pending = {key: value[starts[-2]:] for key, value in block.items()}
     yield Day(pending["dates"][0], pd.Index(pending["tickers"]), pending["countries"],
-              pending["binned"], pending["floats"], pending["targets"])
+              pending["binned"], pending["floats"], quintiles(pending["floats"]), pending["targets"])
 
 
 def base_signals(binned: list[str]) -> np.ndarray:
@@ -209,7 +219,7 @@ def main() -> None:
     bin_counts = np.zeros((n_dates, len(REGIONS), 5, n_binned), dtype=np.int32)
     float_present = np.zeros((n_dates, len(REGIONS), len(floats)), dtype=np.int32)
     stock_counts = np.zeros((n_dates, len(REGIONS)), dtype=np.int32)
-    change_by_date = np.full((n_dates, 2, n_binned), np.nan, dtype=np.float32)  # all stocks, US stocks
+    change_by_date = np.full((n_dates, 2, n_features), np.nan, dtype=np.float32)  # all stocks, US stocks
     # Sampled dates.
     corr_sum, corr_count = np.zeros((n_features, n_features)), np.zeros((n_features, n_features))
     resid_corr_sum, resid_corr_count = np.zeros((n_features, n_features)), np.zeros((n_features, n_features))
@@ -245,7 +255,8 @@ def main() -> None:
                     previous = history[-1]
                     position = previous.tickers.get_indexer(day.tickers)
                     found = position >= 0
-                    changed = day.binned[found] != previous.binned[position[found]]
+                    changed = np.concatenate([day.binned[found] != previous.binned[position[found]],
+                                              day.float_bins[found] != previous.float_bins[position[found]]], axis=1)
                     change_by_date[date_number, 0] = changed.mean(axis=0)
                     change_by_date[date_number, 1] = changed[region_rows[1][found]].mean(axis=0)
 

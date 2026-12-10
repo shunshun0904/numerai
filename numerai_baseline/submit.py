@@ -20,14 +20,14 @@ from . import config, data, model
 
 
 def build_submission(model_name: str) -> pd.DataFrame:
-    members = model.load(model_name)
-    features = model.feature_union(members)
+    members, tilts = model.load(model_name), model.load_tilts(model_name)
+    features = model.feature_union(members, list(tilts))
 
     live, matrix = data.load_live(features)
     print(f"live data: {len(live):,} stocks, date {sorted(live[config.DATE_COL].unique())}, "
-          f"model {model_name} ({len(members)} member(s))")
+          f"model {model_name} ({len(members)} member(s), tilts {tilts or 'none'})")
 
-    combined = model.predict(members, matrix, live[config.DATE_COL])
+    combined = model.predict(members, matrix, live[config.DATE_COL], tilts)
     submission = pd.DataFrame({
         config.ID_COL: live[config.ID_COL].to_numpy(),
         "prediction": pd.Series(combined).rank(pct=True).to_numpy(),

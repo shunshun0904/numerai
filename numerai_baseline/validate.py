@@ -142,16 +142,17 @@ def main() -> None:
     args = parser.parse_args()
 
     models = {name: model.load(name) for name in args.names}
+    tilts = {name: model.load_tilts(name) for name in args.names}
     for name, members in models.items():
         if model.trained_on_validation(members):
             raise SystemExit(f"{name} was trained on validation.parquet; its validation scores would be in-sample")
     all_members = [m for members in models.values() for m in members]
-    features = model.feature_union(all_members)
+    features = model.feature_union(all_members, [f for weights in tilts.values() for f in weights])
 
     cutoff = embargo_cutoff(all_members)
     frame, matrix = load_validation(features, cutoff)
     for name, members in models.items():
-        frame[name] = model.predict(members, matrix, frame[config.DATE_COL])
+        frame[name] = model.predict(members, matrix, frame[config.DATE_COL], tilts[name])
     del matrix
     print(f"scoring {len(frame):,} rows on {frame[config.DATE_COL].nunique()} dates "
           f"({frame[config.DATE_COL].min()} to {frame[config.DATE_COL].max()}), embargo cutoff {cutoff}")

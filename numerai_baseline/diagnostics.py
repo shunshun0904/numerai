@@ -40,12 +40,12 @@ LOCAL_SCORES = config.OUTPUT_DIR / "validation_per_date.csv"
 
 def build_predictions(model_name: str) -> pd.DataFrame:
     """Validation predictions as numerai_ticker, date, prediction (per-date rank in (0, 1))."""
-    members = model.load(model_name)
+    members, tilts = model.load(model_name), model.load_tilts(model_name)
     if model.trained_on_validation(members):
         raise SystemExit(f"{model_name} was trained on validation.parquet; its diagnostics would be in-sample")
-    features = model.feature_union(members)
+    features = model.feature_union(members, list(tilts))
     frame, matrix = validate.load_validation(features, validate.embargo_cutoff(members))
-    combined = model.predict(members, matrix, frame[config.DATE_COL])
+    combined = model.predict(members, matrix, frame[config.DATE_COL], tilts)
     by_date = pd.Series(combined).groupby(frame[config.DATE_COL].to_numpy())
     prediction = (by_date.rank() - 0.5) / by_date.transform("size")
     assert prediction.between(0, 1, inclusive="neither").all()
