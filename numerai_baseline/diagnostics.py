@@ -45,7 +45,7 @@ def build_predictions(model_name: str) -> pd.DataFrame:
         raise SystemExit(f"{model_name} was trained on validation.parquet; its diagnostics would be in-sample")
     features = model.feature_union(members)
     frame, matrix = validate.load_validation(features, validate.embargo_cutoff(members))
-    combined = model.predict(members, matrix, features, frame[config.DATE_COL])
+    combined = model.predict(members, matrix, frame[config.DATE_COL])
     by_date = pd.Series(combined).groupby(frame[config.DATE_COL].to_numpy())
     prediction = (by_date.rank() - 0.5) / by_date.transform("size")
     assert prediction.between(0, 1, inclusive="neither").all()

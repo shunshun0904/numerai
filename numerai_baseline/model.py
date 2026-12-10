@@ -13,7 +13,7 @@ import lightgbm as lgb
 import numpy as np
 import pandas as pd
 
-from . import config
+from . import config, data
 
 
 @dataclass
@@ -50,34 +50,26 @@ def last_train_date(members: list[Member]) -> str:
     return max(m.meta["last_train_date"] for m in members)
 
 
-def predict_raw(booster: lgb.Booster, matrix: np.ndarray, chunk_rows: int = 500_000) -> np.ndarray:
-    """Predict in chunks so the float copy LightGBM makes of the input stays small."""
+def predict_raw(booster: lgb.Booster, matrix: data.Matrix, names: list[str], chunk_rows: int = 500_000) -> np.ndarray:
+    """Predict in chunks so the float copy of the input stays small.
+
+    `names` are the features the booster was trained on, in its order.
+    """
     out = np.empty(len(matrix), dtype=np.float64)
     for start in range(0, len(matrix), chunk_rows):
-        out[start : start + chunk_rows] = booster.predict(matrix[start : start + chunk_rows])
+        out[start : start + chunk_rows] = booster.predict(matrix.rows(slice(start, start + chunk_rows), names=names))
     return out
 
 
-def predict_member(member: Member, matrix: np.ndarray, features: list[str], dates: pd.Series) -> np.ndarray:
-    """Per-date percentile rank of one member's predictions.
-
-    `matrix` holds the columns `features`; the member picks the ones it was trained on.
-    """
-    if member.meta["features"] == features:
-        raw = predict_raw(member.booster, matrix)
-    else:
-        position = {name: i for i, name in enumerate(features)}
-        columns = [position[name] for name in member.meta["features"]]
-        raw = np.empty(len(matrix), dtype=np.float64)
-        for start in range(0, len(matrix), 500_000):
-            block = matrix[start : start + 500_000][:, columns]
-            raw[start : start + len(block)] = member.booster.predict(block)
+def predict_member(member: Member, matrix: data.Matrix, dates: pd.Series) -> np.ndarray:
+    """Per-date percentile rank of one member's predictions."""
+    raw = predict_raw(member.booster, matrix, member.meta["features"])
     return pd.Series(raw).groupby(dates.to_numpy()).rank(pct=True).to_numpy()
 
 
-def predict(members: list[Member], matrix: np.ndarray, features: list[str], dates: pd.Series) -> np.ndarray:
+def predict(members: list[Member], matrix: data.Matrix, dates: pd.Series) -> np.ndarray:
     """Weighted mean of the members' per-date percentile ranks."""
     total = np.zeros(len(matrix), dtype=np.float64)
     for member in members:
-        total += member.weight * predict_member(member, matrix, features, dates)
+        total += member.weight * predict_member(member, matrix, dates)
     return total / sum(m.weight for m in members)

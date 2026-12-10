@@ -13,7 +13,6 @@ import argparse
 import os
 import time
 
-import numpy as np
 import pandas as pd
 from numerapi import NumerAPI
 
@@ -24,16 +23,11 @@ def build_submission(model_name: str) -> pd.DataFrame:
     members = model.load(model_name)
     features = model.feature_union(members)
 
-    data.download(data.LIVE_FILES, force=True)  # live data changes every round
-    live = pd.read_parquet(
-        config.data_path("live.parquet"), columns=[config.ID_COL, config.DATE_COL] + features
-    )
-    assert live[config.ID_COL].is_unique, "duplicate tickers in live data"
+    live, matrix = data.load_live(features)
     print(f"live data: {len(live):,} stocks, date {sorted(live[config.DATE_COL].unique())}, "
           f"model {model_name} ({len(members)} member(s))")
 
-    matrix = live[features].to_numpy(dtype=np.int8)
-    combined = model.predict(members, matrix, features, live[config.DATE_COL])
+    combined = model.predict(members, matrix, live[config.DATE_COL])
     submission = pd.DataFrame({
         config.ID_COL: live[config.ID_COL].to_numpy(),
         "prediction": pd.Series(combined).rank(pct=True).to_numpy(),

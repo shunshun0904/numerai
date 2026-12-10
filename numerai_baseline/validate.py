@@ -18,11 +18,8 @@ ncorr, bmc and churn match Numerai's diagnostics for the same predictions (see d
 """
 
 import argparse
-import json
 
-import numpy as np
 import pandas as pd
-import pyarrow.parquet as pq
 from numerai_tools.scoring import (
     center,
     contribution_scores,
@@ -41,35 +38,6 @@ from . import config, data, model
 BENCH = "benchmark"
 
 
-class Neutralizers:
-    """Reads one date of the multi-GB neutralizer file at a time.
-
-    The file is written one date per row group, so the row-group statistics tell
-    which groups to read for a date.
-    """
-
-    def __init__(self, filename: str = "validation_neutralizer.parquet"):
-        self.file = pq.ParquetFile(config.data_path(filename))
-        names = self.file.schema_arrow.names
-        self.columns = [c for c in names if c.startswith("neutralizer_column_")]
-        assert self.columns, "the neutralizer file has no neutralizer columns"
-        date_idx = names.index(config.DATE_COL)
-        self.ranges = []
-        for group in range(self.file.metadata.num_row_groups):
-            stats = self.file.metadata.row_group(group).column(date_idx).statistics
-            self.ranges.append((stats.min, stats.max))
-
-    def load(self, date: str) -> pd.DataFrame:
-        groups = [i for i, (lo, hi) in enumerate(self.ranges) if lo <= date <= hi]
-        frame = self.file.read_row_groups(
-            groups, columns=[config.ID_COL, config.DATE_COL] + self.columns
-        ).to_pandas()
-        frame = frame[frame[config.DATE_COL] == date].drop(columns=config.DATE_COL)
-        frame = frame.set_index(config.ID_COL)
-        assert frame.index.is_unique and not frame.isna().any().any(), f"bad neutralizers on {date}"
-        return frame
-
-
 def embargo_cutoff(members: list[model.Member]) -> str:
     """Last validation date to skip for these models.
 
@@ -80,7 +48,7 @@ def embargo_cutoff(members: list[model.Member]) -> str:
     return (last + pd.offsets.BDay(config.TARGET_HORIZON_BDAYS)).strftime("%Y-%m-%d")
 
 
-def load_validation(features: list[str], min_date: str, target: str = config.TARGET) -> tuple[pd.DataFrame, np.ndarray]:
+def load_validation(features: list[str], min_date: str, target: str = config.TARGET) -> tuple[pd.DataFrame, data.Matrix]:
     """Validation rows after `min_date` with the target and the benchmark's predictions."""
     data.download(data.VALIDATION_FILES)
     frame, matrix = data.load_matrix(
@@ -107,7 +75,7 @@ def score(frame: pd.DataFrame, columns: list[str], target: str = config.TARGET) 
     numerai_tools.signals.neutral_churn.
     """
     everything = columns + [BENCH]
-    neutralizers = Neutralizers()
+    neutralizers = data.Neutralizers("validation_neutralizer.parquet")
     out = {m: {} for m in ["corr", "ncorr", "bench_contrib", "bmc", "churn", "corr_with_bench"]}
     previous = None
     # The per-date regressions are small; multi-threaded BLAS only adds overhead
@@ -169,6 +137,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--names", nargs="+", default=[config.VALIDATION_MODEL])
     parser.add_argument("--output", default="validation", help="file name stem in outputs/")
+    parser.add_argument("--save-predictions", action="store_true",
+                        help="also write the predictions to outputs/<output>_predictions.parquet")
     args = parser.parse_args()
 
     models = {name: model.load(name) for name in args.names}
@@ -181,15 +151,19 @@ def main() -> None:
     cutoff = embargo_cutoff(all_members)
     frame, matrix = load_validation(features, cutoff)
     for name, members in models.items():
-        frame[name] = model.predict(members, matrix, features, frame[config.DATE_COL])
+        frame[name] = model.predict(members, matrix, frame[config.DATE_COL])
     del matrix
     print(f"scoring {len(frame):,} rows on {frame[config.DATE_COL].nunique()} dates "
           f"({frame[config.DATE_COL].min()} to {frame[config.DATE_COL].max()}), embargo cutoff {cutoff}")
 
+    config.OUTPUT_DIR.mkdir(exist_ok=True)
+    if args.save_predictions:
+        frame[[config.ID_COL, config.DATE_COL] + args.names].to_parquet(
+            config.OUTPUT_DIR / f"{args.output}_predictions.parquet", index=False)
+
     scores = score(frame, args.names)
     summary = summarize(scores)
 
-    config.OUTPUT_DIR.mkdir(exist_ok=True)
     per_date = pd.concat(scores, axis=1)
     per_date.columns = [f"{metric}:{name}" for metric, name in per_date.columns]
     per_date.to_csv(config.OUTPUT_DIR / f"{args.output}_per_date.csv")

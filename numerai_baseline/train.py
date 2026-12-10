@@ -4,6 +4,7 @@ Examples:
     python -m numerai_baseline.train                       # train.parquet only -> for validation
     python -m numerai_baseline.train --include-validation  # train + validation -> for live rounds
     python -m numerai_baseline.train --targets target_jupiter_60 target_irina_60
+    python -m numerai_baseline.train --feature-set all_fr  # also the float and residual features
 
 Models are saved as models/<prefix>_<feature set>_<target>, where the prefix is
 "train" or "live" depending on --include-validation.
@@ -19,14 +20,14 @@ import numpy as np
 from . import config, data
 
 
-class Int8Rows(lgb.Sequence):
-    """Feeds an int8 matrix to LightGBM in float32 batches.
+class MatrixRows(lgb.Sequence):
+    """Feeds a data.Matrix to LightGBM in float32 batches.
 
     LightGBM copies a plain numpy/pandas input to float32 in one piece, which
-    quadruples memory for these int8 features. A Sequence is converted batch by batch.
+    quadruples memory for the int8 features. A Sequence is converted batch by batch.
     """
 
-    def __init__(self, matrix: np.ndarray, batch_size: int = 200_000):
+    def __init__(self, matrix: data.Matrix, batch_size: int = 200_000):
         self.matrix = matrix
         self.batch_size = batch_size
 
@@ -34,8 +35,8 @@ class Int8Rows(lgb.Sequence):
         # LightGBM samples single rows to build bins and requires float64 there;
         # batches (slices) are pushed as float32 to halve the temporary copy.
         if isinstance(idx, (int, np.integer)):
-            return self.matrix[idx].astype(np.float64)
-        return self.matrix[idx].astype(np.float32)
+            return self.matrix.rows(idx, dtype=np.float64)
+        return self.matrix.rows(idx, dtype=np.float32)
 
     def __len__(self):
         return len(self.matrix)
@@ -44,7 +45,9 @@ class Int8Rows(lgb.Sequence):
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--targets", nargs="+", default=[config.TARGET])
-    parser.add_argument("--feature-set", default=config.FEATURE_SET, choices=["small", "medium", "all"])
+    parser.add_argument("--feature-set", default=config.FEATURE_SET,
+                        help="small, medium or all, optionally followed by _ and extras: f = float features, "
+                             "r = residual features, l = liquidity residual features only (e.g. all_fr)")
     parser.add_argument("--prefix", help='model name prefix (default "train" or "live")')
     parser.add_argument("--include-validation", action="store_true",
                         help="also train on validation.parquet; such a model cannot be validated on it")
@@ -70,6 +73,7 @@ def main() -> None:
         print(f"{filename}: {len(meta):,} rows, {meta[config.DATE_COL].nunique()} dates "
               f"({meta[config.DATE_COL].min()} to {meta[config.DATE_COL].max()}), {len(features)} features",
               flush=True)
+        assert matrix.names == features
         metas.append(meta)
         matrices.append(matrix)
     last_date = max(m[config.DATE_COL].max() for m in metas)
@@ -81,7 +85,7 @@ def main() -> None:
 
     # The binned dataset is built once and reused for every target.
     train_set = lgb.Dataset(
-        [Int8Rows(m) for m in matrices], label=labels[args.targets[0]],
+        [MatrixRows(m) for m in matrices], label=labels[args.targets[0]],
         feature_name=features, free_raw_data=True,
     )
     lgbm_params = dict(config.LGBM_PARAMS, max_depth=args.max_depth, num_leaves=args.num_leaves)
