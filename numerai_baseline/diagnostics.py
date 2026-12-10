@@ -5,9 +5,10 @@ Examples:
     python -m numerai_baseline.diagnostics --upload               # also upload it and wait for the official scores
     python -m numerai_baseline.diagnostics --diagnostics-id <id>  # fetch the scores of an earlier upload
 
-The file holds the dates validate.py scores, so the official scores can be compared
-with outputs/validation_per_date.csv. Numerai warns that running diagnostics again and
-again overfits to the validation data: treat it as a final check.
+The file holds the dates validate.py scores. When outputs/validation_per_date.csv has
+this model's local scores, the official ones are compared with them. Numerai warns
+that running diagnostics again and again overfits to the validation data: treat it as
+a final check.
 
 --upload and --diagnostics-id need NUMERAI_PUBLIC_ID, NUMERAI_SECRET_KEY and
 NUMERAI_MODEL_NAME (or --numerai-model), like submit.py.
@@ -26,12 +27,15 @@ from . import config, model, validate
 
 SUMMARY_FIELDS = [
     "status", "message", "dataVersion", "targetName", "benchmarkModelName",
-    "erasAcceptedCount", "erasMissing", "tickersSubmittedCount", "tickersAcceptedCount", "trainedOnVal",
+    "erasAcceptedCount", "erasMissing", "tickersSubmittedCount", "tickersAcceptedCount",
     "validationNeutralCorrMean", "validationNeutralCorrStd", "validationNeutralCorrSharpe",
     "validationNeutralCorrMaxDrawdown", "validationBmcMean",
-    "validationChurnMean", "validationChurnStd", "validationChurnMax",
+    "validationChurnMean", "validationChurnStd",
 ]
-PER_DATE_FIELDS = ["era", "validationNeutralCorr", "validationBmc", "validationChurn"]
+# Official per-date field -> metric in validate.py's per-date output.
+LOCAL_METRICS = {"validationNeutralCorr": "ncorr", "validationBmc": "bmc", "validationChurn": "churn"}
+PER_DATE_FIELDS = ["era"] + list(LOCAL_METRICS)
+LOCAL_SCORES = config.OUTPUT_DIR / "validation_per_date.csv"
 
 
 def build_predictions(model_name: str) -> pd.DataFrame:
@@ -100,6 +104,25 @@ def wait_for(napi: NumerAPI, model_id: str, diagnostics_id: str, wait_minutes: f
         time.sleep(30)
 
 
+def compare_with_local(run: dict, model_name: str) -> None:
+    """Print how far validate.py's per-date scores are from the official ones."""
+    if not LOCAL_SCORES.exists():
+        print(f"no local scores at {LOCAL_SCORES}; run validate.py to compare")
+        return
+    official = pd.DataFrame(run["perEraDiagnostics"])
+    official.index = pd.to_datetime(official.pop("era"), format="%Y%m%d").dt.strftime("%Y-%m-%d")
+    local = pd.read_csv(LOCAL_SCORES, index_col=0)
+    for field, metric in LOCAL_METRICS.items():
+        column = f"{metric}:{model_name}"
+        if column not in local.columns:
+            print(f"{metric:6s} no local scores for {model_name} in {LOCAL_SCORES}")
+            continue
+        both = pd.concat([official[field], local[column]], axis=1, join="inner", keys=["official", "local"]).dropna()
+        gap = (both["official"] - both["local"]).abs().max()
+        print(f"{metric:6s} official {both['official'].mean():.6f}  local {both['local'].mean():.6f}  "
+              f"largest per-date gap {gap:.1e} on {len(both)} dates")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--name", default=config.VALIDATION_MODEL, help="trained model in models/")
@@ -142,6 +165,8 @@ def main() -> None:
     for field in SUMMARY_FIELDS:
         print(f"{field:34s} {run[field]}")
     print(f"per-date scores for {len(run['perEraDiagnostics'] or [])} dates saved to {result_path}")
+    if run["perEraDiagnostics"]:
+        compare_with_local(run, args.name)
 
 
 if __name__ == "__main__":

@@ -5,12 +5,16 @@ Per weekly date and per model it computes:
     ncorr           neutral correlation (NCORR), a payout score since round 1393
     bench_contrib   neutral contribution relative to the public benchmark model,
                     an offline stand-in for NMMC (the Meta Model itself is not public)
+    bmc             benchmark model contribution without neutralization, the BMC
+                    that Numerai's diagnostics report
     churn           neutral churn against the previous week's predictions
     corr_with_bench rank correlation with the benchmark's predictions
 The benchmark model itself is scored as a reference under the name "benchmark".
 
 Example:
-    python -m numerai_baseline.validate --names train_medium_jupiter_60 my_ensemble
+    python -m numerai_baseline.validate --names train_all_jupiter_60 my_ensemble
+
+ncorr, bmc and churn match Numerai's diagnostics for the same predictions (see diagnostics.py).
 """
 
 import argparse
@@ -22,6 +26,7 @@ import pyarrow.parquet as pq
 from numerai_tools.scoring import (
     center,
     contribution_scores,
+    correlation_contribution,
     gaussian,
     neutralize,
     numerai_corr,
@@ -103,7 +108,7 @@ def score(frame: pd.DataFrame, columns: list[str], target: str = config.TARGET) 
     """
     everything = columns + [BENCH]
     neutralizers = Neutralizers()
-    out = {m: {} for m in ["corr", "ncorr", "bench_contrib", "churn", "corr_with_bench"]}
+    out = {m: {} for m in ["corr", "ncorr", "bench_contrib", "bmc", "churn", "corr_with_bench"]}
     previous = None
     # The per-date regressions are small; multi-threaded BLAS only adds overhead
     # and stalls badly when other jobs share the machine.
@@ -119,6 +124,7 @@ def score(frame: pd.DataFrame, columns: list[str], target: str = config.TARGET) 
             out["ncorr"][date] = neutral.apply(lambda col: targets.corr(col))
             residual = orthogonalize(neutral[columns].to_numpy(), neutral[BENCH].to_numpy())
             out["bench_contrib"][date] = contribution_scores(residual, day[target], day[columns])
+            out["bmc"][date] = correlation_contribution(day[columns], day[BENCH], day[target])
             out["corr_with_bench"][date] = day[columns].corrwith(day[BENCH], method="spearman")
             if previous is not None:
                 common = neutral.index.intersection(previous.index)
@@ -136,7 +142,7 @@ def summarize(scores: dict[str, pd.DataFrame]) -> pd.DataFrame:
     """One row per model. `payout_proxy` applies the Classic payout weights
     (8 x NCORR + 32 x NMMC) with the benchmark contribution standing in for NMMC."""
     def sharpe(table):
-        return table.mean() / table.std(ddof=0)
+        return table.mean() / table.std()  # sample standard deviation, as in Numerai's diagnostics
 
     def max_drawdown(table):
         cumulative = table.cumsum()
@@ -150,6 +156,7 @@ def summarize(scores: dict[str, pd.DataFrame]) -> pd.DataFrame:
         "ncorr_max_dd": max_drawdown(ncorr),
         "bench_contrib": contrib.mean(),
         "bench_contrib_sharpe": sharpe(contrib),
+        "bmc": scores["bmc"].mean(),
         "payout_proxy": 8 * ncorr.mean() + 32 * contrib.mean(),
         "churn": scores["churn"].mean(),
         "corr_with_bench": scores["corr_with_bench"].mean(),
