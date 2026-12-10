@@ -12,6 +12,7 @@ Numerai（Classic）トーナメント向けのベースライン。v6.0 "Unity"
 | `numerai_baseline/model.py` | モデル（単体またはアンサンブル）の読み込みと予測 |
 | `numerai_baseline/ensemble.py` | 複数モデルの順位平均アンサンブルを定義 |
 | `numerai_baseline/validate.py` | 検証データで CORR / NCORR / ベンチマーク貢献度 / チャーンを計算 |
+| `numerai_baseline/diagnostics.py` | 検証データの予測を Numerai の公式 Diagnostics に送り、公式の採点結果を取得 |
 | `numerai_baseline/submit.py` | live データを予測し、CSV 出力と（任意で）アップロード |
 | `.github/workflows/submit.yml` | 毎ラウンドの自動提出 |
 | `models/` | 学習済みモデル（LightGBM のテキスト形式）と特徴量リスト |
@@ -55,7 +56,9 @@ export NUMERAI_PUBLIC_ID=...  NUMERAI_SECRET_KEY=...  NUMERAI_MODEL_NAME=...
 python -m numerai_baseline.submit --upload
 ```
 
-学習済みモデルは `models/` にコミットしてあるので、4 以降だけでも動く。`validate` と `submit` の既定のモデルは `config.py` の `VALIDATION_MODEL` / `LIVE_MODEL`。
+学習済みモデルは `models/` にコミットしてあるので、4 以降だけでも動く。
+
+手元の検証値を公式の計算と照合するときは `python -m numerai_baseline.diagnostics --upload`（検証予測を Numerai にアップロードする。繰り返すと検証データへの過学習になるので、最終確認にだけ使う）。`validate` と `submit` の既定のモデルは `config.py` の `VALIDATION_MODEL` / `LIVE_MODEL`。
 
 単体モデルの名前は `<train|live>_<特徴量セット>_<ターゲット>[_o<オフセット>]`。`train` の主なオプション:
 
@@ -80,12 +83,13 @@ python -m numerai_baseline.submit --upload
 
 ## Numerai MCP
 
-`.mcp.json` に Numerai 公式の MCP サーバー（`https://api-tournament.numer.ai/mcp`）を登録してある。Claude Code をこのリポジトリで起動すると、初回にサーバーの承認を求められる。ラウンド情報・リーダーボード・モデル成績の取得、提出ファイルの診断、GraphQL クエリなどのツールが使える。
+Numerai 公式の MCP サーバー（`https://api-tournament.numer.ai/mcp`）は、claude.ai のコネクターとして登録して使う。リポジトリには MCP の設定ファイルを置いていない。
 
-- 手元の PC: `export NUMERAI_MCP_AUTH="Token PUBLIC_ID\$SECRET_KEY"` を設定してから Claude Code を起動する（`$` はエスケープが必要）。
-- クラウドセッション: 環境に保存した API キーがプロキシで付与されるので、環境変数は不要。
+- コネクターは認証なしで登録しているので、使えるのは公開情報のツール（ラウンド情報、リーダーボード、モデルの公開プロフィール、データセット一覧、公開の GraphQL クエリ）。
+- 認証が必要な操作（提出、診断、自分のアカウント情報）は、API キーを使って `numerapi` から行う（`submit.py`、`diagnostics.py`）。
+- 手元の PC の Claude Code で認証付きの MCP を使う場合は、公式ドキュメントの手順で登録する。`export NUMERAI_MCP_AUTH="Token PUBLIC_ID\$SECRET_KEY"` を設定してから `claude mcp add --transport http numerai https://api-tournament.numer.ai/mcp --header "Authorization: ${NUMERAI_MCP_AUTH}"`。
 
-キーをファイルに書かないこと。MCP に使うキーの権限は必要なものに絞る（ステーキングや削除の権限を付けない）。
+キーをファイルに書かないこと。キーの権限は必要なものに絞る（ステーキングや削除の権限を付けない）。
 
 ## モデル
 

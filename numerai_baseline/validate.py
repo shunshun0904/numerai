@@ -65,6 +65,16 @@ class Neutralizers:
         return frame
 
 
+def embargo_cutoff(members: list[model.Member]) -> str:
+    """Last validation date to skip for these models.
+
+    Weekly dates overlap with a 60-business-day target, so the validation dates whose
+    target window still overlaps the last training date are left out.
+    """
+    last = pd.Timestamp(model.last_train_date(members))
+    return (last + pd.offsets.BDay(config.TARGET_HORIZON_BDAYS)).strftime("%Y-%m-%d")
+
+
 def load_validation(features: list[str], min_date: str, target: str = config.TARGET) -> tuple[pd.DataFrame, np.ndarray]:
     """Validation rows after `min_date` with the target and the benchmark's predictions."""
     data.download(data.VALIDATION_FILES)
@@ -161,10 +171,7 @@ def main() -> None:
     all_members = [m for members in models.values() for m in members]
     features = model.feature_union(all_members)
 
-    # Weekly dates overlap with a 60-business-day target, so skip the validation
-    # dates whose target window still overlaps the last training date.
-    cutoff = (pd.Timestamp(model.last_train_date(all_members))
-              + pd.offsets.BDay(config.TARGET_HORIZON_BDAYS)).strftime("%Y-%m-%d")
+    cutoff = embargo_cutoff(all_members)
     frame, matrix = load_validation(features, cutoff)
     for name, members in models.items():
         frame[name] = model.predict(members, matrix, features, frame[config.DATE_COL])
