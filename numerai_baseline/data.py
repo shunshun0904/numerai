@@ -64,6 +64,7 @@ def load_matrix(
     data_type: str | None = None,
     min_date: str | None = None,
     date_stride: int = 1,
+    date_offset: int = 0,
 ) -> tuple[pd.DataFrame, np.ndarray]:
     """Load rows whose targets have all matured as (meta frame, int8 feature matrix).
 
@@ -71,7 +72,8 @@ def load_matrix(
     so peak memory stays close to the size of the final matrix.
 
     meta has the columns numerai_ticker, date and the targets, aligned with the matrix.
-    `min_date` keeps only dates strictly after it; `date_stride` keeps every n-th date.
+    `min_date` keeps only dates strictly after it; `date_stride` keeps every n-th date,
+    starting from the `date_offset`-th.
     """
     path = config.data_path(filename)
     meta = pd.read_parquet(path, columns=[config.ID_COL, config.DATE_COL, "data_type"] + targets)
@@ -82,7 +84,7 @@ def load_matrix(
         keep &= (meta[config.DATE_COL] > min_date).to_numpy()
     if date_stride > 1:
         dates = np.sort(meta.loc[keep, config.DATE_COL].unique())
-        keep &= meta[config.DATE_COL].isin(dates[::date_stride]).to_numpy()
+        keep &= meta[config.DATE_COL].isin(dates[date_offset::date_stride]).to_numpy()
 
     matrix = np.empty((int(keep.sum()), len(features)), dtype=np.int8)
     parquet = pq.ParquetFile(path)

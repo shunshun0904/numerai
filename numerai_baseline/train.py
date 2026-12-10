@@ -50,6 +50,8 @@ def main() -> None:
                         help="also train on validation.parquet; such a model cannot be validated on it")
     parser.add_argument("--date-stride", type=int, default=config.DATE_STRIDE,
                         help="use every n-th weekly date; 1 = all dates (needs far more memory)")
+    parser.add_argument("--date-offset", type=int, default=0,
+                        help="first date to use within each stride; a non-zero offset adds _o<offset> to the name")
     parser.add_argument("--num-boost-round", type=int, default=config.NUM_BOOST_ROUND)
     parser.add_argument("--max-depth", type=int, default=config.LGBM_PARAMS["max_depth"])
     parser.add_argument("--num-leaves", type=int, default=config.LGBM_PARAMS["num_leaves"])
@@ -63,7 +65,8 @@ def main() -> None:
 
     metas, matrices = [], []
     for filename in files:
-        meta, matrix = data.load_matrix(filename, features, args.targets, date_stride=args.date_stride)
+        meta, matrix = data.load_matrix(filename, features, args.targets, date_stride=args.date_stride,
+                                        date_offset=args.date_offset)
         print(f"{filename}: {len(meta):,} rows, {meta[config.DATE_COL].nunique()} dates "
               f"({meta[config.DATE_COL].min()} to {meta[config.DATE_COL].max()}), {len(features)} features",
               flush=True)
@@ -93,7 +96,7 @@ def main() -> None:
         start = time.time()
         booster = lgb.train(params, train_set, num_boost_round=args.num_boost_round)
         minutes = (time.time() - start) / 60
-        name = config.model_name(prefix, args.feature_set, target)
+        name = config.model_name(prefix, args.feature_set, target) + (f"_o{args.date_offset}" if args.date_offset else "")
         booster_path, meta_path = config.model_paths(name)
         booster.save_model(str(booster_path))
         with open(meta_path, "w") as f:
@@ -105,6 +108,7 @@ def main() -> None:
                 "features": features,
                 "trained_on": files,
                 "date_stride": args.date_stride,
+                "date_offset": args.date_offset,
                 "last_train_date": last_date,
                 "n_rows": n_rows,
                 "lgbm_params": lgbm_params,
