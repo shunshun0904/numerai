@@ -21,6 +21,7 @@ import pandas as pd
 import pyarrow.parquet as pq
 from numerai_tools.scoring import (
     center,
+    contribution_scores,
     gaussian,
     neutralize,
     numerai_corr,
@@ -107,9 +108,7 @@ def score(frame: pd.DataFrame, columns: list[str], target: str = config.TARGET) 
             neutral = neutralize(gaussian(tie_kept_rank(day[everything])), neut)
             out["ncorr"][date] = neutral.apply(lambda col: targets.corr(col))
             residual = orthogonalize(neutral[columns].to_numpy(), neutral[BENCH].to_numpy())
-            out["bench_contrib"][date] = pd.Series(
-                (targets.to_numpy() @ residual) / len(targets), index=columns
-            )
+            out["bench_contrib"][date] = contribution_scores(residual, day[target], day[columns])
             out["corr_with_bench"][date] = day[columns].corrwith(day[BENCH], method="spearman")
             if previous is not None:
                 common = neutral.index.intersection(previous.index)
