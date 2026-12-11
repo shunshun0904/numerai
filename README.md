@@ -82,7 +82,7 @@ python -m numerai_baseline.submit --upload
 
 ## 自動提出（GitHub Actions）
 
-`submit.yml` は火〜土の 12:45 UTC に起動し、ラウンドが開くまで最大 150 分待ってから提出する（ラウンドが開くのは 12:00 UTC 以降とされているが、2026-11-21〜12-11 の 15 ラウンドの実績は 12:52〜13:53 UTC）。学習データは使わず、ライブデータだけを取得して予測する。以下を設定するまでは何もせず終了する。
+`submit.yml` は火〜土の 12:45 UTC に起動し、ラウンドが開くまで最大 150 分待ってから提出する（ラウンドが開くのは 12:00 UTC 以降とされているが、2026-11-21〜12-11 の 15 ラウンドの実績は 12:52〜13:53 UTC）。学習データは使わず、ライブデータだけを取得して予測する。予測ファイルは Actions の成果物（artifact）として残さない（公開リポジトリの成果物は GitHub にログインした誰でもダウンロードできるため）。以下を設定するまでは何もせず終了する。
 
 1. numer.ai の Account Settings → Automation で API キーを作る。必要な権限は **Upload submissions and pickled models** と **View user info**（モデル名から ID を引くため）。ステーキングの権限は不要。
 2. GitHub リポジトリの Settings → Secrets and variables → Actions で登録する。

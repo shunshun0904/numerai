@@ -50,9 +50,5 @@ jobs:
       - name: Predict and upload
         if: steps.config.outputs.ready == 'true'
         run: python -m numerai_baseline.submit --upload --wait-minutes 150
-      - uses: actions/upload-artifact@v4
-        if: steps.config.outputs.ready == 'true' && always()
-        with:
-          name: predictions
-          path: outputs/prediction_*.csv
-          if-no-files-found: ignore
+      # The predictions are not kept as a workflow artifact: in a public repository
+      # anyone signed in to GitHub can download artifacts.
