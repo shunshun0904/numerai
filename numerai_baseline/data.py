@@ -136,9 +136,12 @@ class Matrix:
         return out
 
 
-def split_features(features: list[str]) -> tuple[list[str], list[str], list[str]]:
-    """Split feature names into (binned, float, residual) names, keeping their order."""
-    schema = _train_schema()
+def split_features(features: list[str], schema: pa.Schema | None = None) -> tuple[list[str], list[str], list[str]]:
+    """Split feature names into (binned, float, residual) names, keeping their order.
+
+    The column types come from `schema`, by default the training data's.
+    """
+    schema = schema if schema is not None else _train_schema()
     binned, floats, residuals = [], [], []
     for name in features:
         if name.startswith(RESIDUAL_PREFIX):
@@ -210,13 +213,18 @@ def load_matrix(
 
 
 def load_live(features: list[str]) -> tuple[pd.DataFrame, Matrix]:
-    """Download the current round's live data and return (ticker/date frame, feature matrix)."""
-    binned, floats, residual_names = split_features(features)
-    sources = [residual_source(name) for name in residual_names]
-    files = LIVE_FILES + ([NEUTRALIZER_FILES["live.parquet"]] if residual_names else [])
+    """Download the current round's live data and return (ticker/date frame, feature matrix).
+
+    Needs only the live files, so it also runs on a fresh checkout (GitHub Actions).
+    """
+    has_residuals = any(name.startswith(RESIDUAL_PREFIX) for name in features)
+    files = LIVE_FILES + ([NEUTRALIZER_FILES["live.parquet"]] if has_residuals else [])
     download(files, force=True)  # live data changes every round
+    path = config.data_path("live.parquet")
+    binned, floats, residual_names = split_features(features, pq.ParquetFile(path).schema_arrow)
+    sources = [residual_source(name) for name in residual_names]
     columns = list(dict.fromkeys(binned + floats + sources))
-    live = pd.read_parquet(config.data_path("live.parquet"), columns=[config.ID_COL, config.DATE_COL] + columns)
+    live = pd.read_parquet(path, columns=[config.ID_COL, config.DATE_COL] + columns)
     assert live[config.ID_COL].is_unique, "duplicate tickers in live data"
 
     extra = live[floats].to_numpy(dtype=np.float32)

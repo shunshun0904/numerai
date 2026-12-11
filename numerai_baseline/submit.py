@@ -38,6 +38,13 @@ def build_submission(model_name: str) -> pd.DataFrame:
 
 
 def wait_until_open(napi: NumerAPI, wait_minutes: float) -> bool:
+    """Wait up to `wait_minutes` for a round to take submissions.
+
+    numerapi's check_round_open is true from a round's opening until its staking
+    deadline (about an hour later on Tuesday-Friday, Sunday 16:00 UTC for Saturday's
+    round), not until the round closes, so a run that starts before the day's round
+    opens waits for it even while the previous round has not closed yet.
+    """
     deadline = time.time() + wait_minutes * 60
     while True:
         if napi.check_round_open():

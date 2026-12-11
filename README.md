@@ -82,7 +82,7 @@ python -m numerai_baseline.submit --upload
 
 ## 自動提出（GitHub Actions）
 
-`submit.yml` は火〜土の 12:45 UTC に起動し、ラウンドが開くまで最大 90 分待ってから提出する（ラウンドが開くのは 12:00 UTC 以降とされているが、2026 年 12 月の実績は 12:52〜13:12 UTC）。以下を設定するまでは何もせず終了する。
+`submit.yml` は火〜土の 12:45 UTC に起動し、ラウンドが開くまで最大 150 分待ってから提出する（ラウンドが開くのは 12:00 UTC 以降とされているが、2026-11-21〜12-11 の 15 ラウンドの実績は 12:52〜13:53 UTC）。学習データは使わず、ライブデータだけを取得して予測する。以下を設定するまでは何もせず終了する。
 
 1. numer.ai の Account Settings → Automation で API キーを作る。必要な権限は **Upload submissions and pickled models** と **View user info**（モデル名から ID を引くため）。ステーキングの権限は不要。
 2. GitHub リポジトリの Settings → Secrets and variables → Actions で登録する。
@@ -90,7 +90,9 @@ python -m numerai_baseline.submit --upload
    - Variables: `NUMERAI_MODEL_NAME`（numer.ai 上のモデル名）
 3. `models/` に `live_all_fr_jupiter_60_bag_liq.json` とそのメンバー（`live_all_fr_jupiter_60`, `live_all_fr_jupiter_60_o1`）がコミットされていること。
 
-スケジュール実行はデフォルトブランチ上のワークフローだけが対象。GitHub のスケジュールは遅延することがあり、平日ラウンドの提出窓は最短 1 時間なので、取りこぼしたラウンドは Actions 画面の "Run workflow" から手動実行できる（締切後の提出は次ラウンド分としてキューに入る）。
+`submit.py` が提出するのは、ラウンドが開いてからステーキングの締切（火〜金のラウンドは開始の約 1 時間後、土曜のラウンドは日曜 16:00 UTC）までの間だけ。それ以外の時間に起動すると次のラウンドが開くのを待つので、前のラウンドに出し直すことはない。GitHub のスケジュールは遅れることがあり、ステーキングの締切を過ぎたラウンドには `submit.py` は提出しない。Actions 画面の "Run workflow" で手動実行もできる（締切前ならすぐ提出し、締切後なら次のラウンドを最大 150 分待つ）。
+
+スケジュール実行はデフォルトブランチ上のワークフローだけが対象。公開リポジトリでは、60 日間活動がないと GitHub がスケジュール実行を自動で止める（Actions 画面から再開できる）。
 
 ## Numerai MCP
 

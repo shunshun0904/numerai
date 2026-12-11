@@ -1,10 +1,13 @@
 name: Submit live predictions
 
-# Numerai rounds open Tuesday-Saturday, no earlier than 12:00 UTC, and stay open
-# for at least an hour. In December 2026 they actually opened between 12:52 and
-# 13:12 UTC. Scheduled workflows can start late, so the job starts a little
-# before the usual opening time and waits for the round.
-# Scheduled runs only happen on the repository's default branch.
+# Numerai rounds open Tuesday-Saturday, no earlier than 12:00 UTC; from 21 November
+# to 11 December 2026 they opened between 12:52 and 13:53 UTC. submit.py uploads
+# only between a round's opening and its staking deadline (about an hour later;
+# Saturday's round until Sunday 16:00 UTC), so the job starts a little before the
+# usual opening time and waits up to 150 minutes for the day's round. Scheduled
+# workflows can start late.
+# Scheduled runs only happen on the repository's default branch, and GitHub
+# disables them in a public repository after 60 days without activity.
 on:
   schedule:
     - cron: "45 12 * * 2-6"
@@ -20,7 +23,7 @@ concurrency:
 jobs:
   submit:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     env:
       NUMERAI_PUBLIC_ID: ${{ secrets.NUMERAI_PUBLIC_ID }}
       NUMERAI_SECRET_KEY: ${{ secrets.NUMERAI_SECRET_KEY }}
@@ -46,7 +49,7 @@ jobs:
         run: pip install -r requirements.txt
       - name: Predict and upload
         if: steps.config.outputs.ready == 'true'
-        run: python -m numerai_baseline.submit --upload --wait-minutes 90
+        run: python -m numerai_baseline.submit --upload --wait-minutes 150
       - uses: actions/upload-artifact@v4
         if: steps.config.outputs.ready == 'true' && always()
         with:
